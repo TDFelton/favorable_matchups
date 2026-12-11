@@ -1,0 +1,13 @@
+# Python 3.11. Versions are the ones the results were produced with.
+# Install PyTorch first, from the index that matches your CUDA version, e.g.:
+#   pip install torch==2.11.0 --index-url https://download.pytorch.org/whl/cu128
+torch==2.11.0
+numpy==2.4.6
+pandas==3.1.1
+pyarrow==26.0.1
+scipy==1.17.1
+scikit-learn==1.9.1
+matplotlib==3.11.2
+networkx==3.6.1
+pybaseball==2.2.7
+requests==2.34.2
