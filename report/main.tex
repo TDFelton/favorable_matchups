@@ -1,6 +1,6 @@
-% Picking the Right Reliever: general-audience version (LinkedIn), target 10 pages.
-% Based on the DATA 442/610 final report (saved as main_classversion.tex).
-% Main text is written for baseball readers; technical details are in Appendix B.
+% Picking the Right Reliever: general-audience version (LinkedIn), condensed to about 6 pages.
+% Based on the DATA 442/610 final report (saved as main_classversion.tex). The 10-page LinkedIn version is in
+% ../archive/main_linkedin_10page_noslop.tex. Main text is written for baseball readers; technical details are in Appendix B.
 % Numbers come from the saved project outputs and are unchanged from the class version.
 % Compile with pdfLaTeX + BibTeX (Overleaf default).
 
@@ -47,36 +47,35 @@
 \begin{center}
 {\Large\bfseries Picking the Right Reliever: Learning Favorable Matchups}\\[5pt]
 Thomas Felton \quad$\cdot$\quad DATA 442: Deep Learning and Neural Networks, William \& Mary\\ December 2026\\[3pt]
-{\small\itshape Originally written as a final project for DATA 442. This version is rewritten for a general baseball
-audience; the technical details are collected at the end.}
+{\small Code: \url{https://github.com/TDFelton/favorable_matchups}}\\[2pt]
+{\small\itshape Originally a final project for DATA 442, rewritten for a general baseball audience. Technical details
+are at the end.}
 \end{center}
 
 \begin{abstract}
-Every pitcher's pitches move differently, so a batter who handles one reliever well might struggle against
-another. In 2026, 45\% of relief plate appearances were between a batter and pitcher who had not faced each other since
-at least 2019, so managers rarely have head-to-head history to go on. I built a neural network that compares every
-pitch a reliever throws with how the batter has done against similar pitches, and used it to rank a team's available
-relievers by how well suited each is to the upcoming batters, not by who is best overall. On real bullpen decisions in
-2025 and 2026, relievers the model ranked in the top quarter of their bullpen beat their own season-long numbers by more
-than those it ranked in the bottom quarter: by about 4.6\% in expected weighted on-base average (xwOBA) allowed, 6--7\%
-in strikeout rate and 11--18\% in runs allowed per nine innings.
+I built a model that ranks a team's available relievers by how well each one fits the upcoming batters. On real bullpen
+decisions in 2025 and 2026, relievers the model ranked in the top quarter of their bullpen beat their own season-long
+numbers by more than those it ranked in the bottom quarter: by about 4.6\% in expected weighted on-base average (xwOBA)
+allowed, 6--7\% in strikeout rate and 11--18\% in runs allowed per nine innings. Head-to-head history rarely helps with
+this choice, since 45\% of relief plate appearances in 2026 were between a batter and pitcher who had not faced each
+other since at least 2019. The model is a neural network trained on 2021--2024 Statcast data that compares every pitch a
+reliever throws with how the batter has done against similar pitches. It cannot see injuries, fatigue or who is already
+warming up, so it is meant to sit next to a manager's judgment on quality and rest.
 \end{abstract}
 
 % =====================================================================================================
 \section{Introduction}
 % =====================================================================================================
 
-\paragraph{The problem} A baseball game is made up of plate appearances (PAs): one batter against one pitcher, until
-the batter is out or reaches base. Starters rarely finish games, so the manager brings in \emph{relief pitchers}
-(relievers) from the bullpen, usually to face a short stretch of the lineup. Relievers faced 41--44\% of all batters in
-these seasons, so who comes out of the bullpen, and against whom, matters in nearly every game.
-
-\paragraph{Sparsity} The obvious way to pick a reliever is to check how he has done against the upcoming batters, but
-that history is almost never there: in 2026, 45\% of relief PAs were between a pitcher and batter who hadn't met since at
-least 2019, and existing histories rarely have enough PAs to mean much. The simple public tools avoid head-to-head data
-altogether. \emph{log5}~\citep{james1981,haechrel2014} combines the batter's and pitcher's overall numbers relative to
-the league, and \emph{platoon splits}~\citep{tango2007} use only whether the batter hits from the same side the pitcher
-throws from. Neither looks at what pitches a reliever throws or how a particular batter handles pitches like them.
+\paragraph{The problem} A plate appearance (PA) is one batter against one pitcher, until the batter is out or reaches
+base. Starters rarely finish games, so managers bring in relief pitchers (relievers) from the bullpen, usually for a
+short stretch of the lineup, and relievers faced 41--44\% of all batters in 2021--2026. The obvious way to pick one is
+to check how he has done against the upcoming batters, but that history is almost never there. In 2026, 45\% of relief
+PAs were between a pitcher and batter who hadn't met since at least 2019, and existing histories rarely have enough PAs
+to mean much. The simple public tools skip head-to-head data. \emph{log5}~\citep{james1981,haechrel2014} combines the
+batter's and pitcher's overall numbers relative to the league, and \emph{platoon splits}~\citep{tango2007} use only
+whether the batter hits from the same side the pitcher throws from. Neither looks at what pitches a reliever throws or
+how a particular batter handles pitches like them.
 
 \paragraph{Pitches are not their labels} Two pitches with the same name can be very different: Bazardo's sweeper
 breaks far to his glove side while Kinley's slider barely moves sideways (Figure~\ref{fig:arsenal}). Batters differ
@@ -90,95 +89,52 @@ hitters, before considering how good either player is.
 \caption{Two relievers' arsenals.}\label{fig:arsenal}\end{subfigure}\hfill
 \begin{subfigure}[b]{0.44\textwidth}\centering\includegraphics[width=\textwidth]{fig03_batter_maps.png}
 \caption{Two left-handed batters' whiff rates.}\label{fig:batters}\end{subfigure}
-\caption{(a) 2025 relief pitches: each dot is one pitch plotted by its horizontal and vertical movement from the
-catcher's view; large dots are medians labeled with speed and usage. Both breaking balls carry a similar label but are
-very different pitches. (b) Whiff rate (misses per swing) by location in 2025, catcher's view, inside on the left.
-Fastballs are four-seam, sinker and cutter; breaking balls are slider, sweeper and curveball. The black box is the
-strike zone; grey cells have fewer than 8 swings.}
+\caption{(a) 2025 relief pitches, each dot one pitch plotted by its horizontal and vertical movement from the
+catcher's view; large dots are medians labeled with speed and usage. (b) Whiff rate (misses per swing) by location in
+2025, catcher's view, inside on the left. Fastballs are four-seam, sinker and cutter; breaking balls are slider,
+sweeper and curveball. The black box is the strike zone; grey cells have fewer than 8 swings.}
 \end{figure}
 
 \paragraph{Goal} I wanted a system that predicts how much a reliever \emph{gains from a specific matchup}, which is a
-different question from which reliever will pitch best. Bullpens have gaps in talent: a team's weakest reliever with a
-great matchup may still be worse than its closer facing an average one. The model measures fit, so a manager can weigh it
-alongside quality, rest and the game situation.
+different question from which reliever will pitch best. A team's weakest reliever with a great matchup may still be
+worse than its closer facing an average one, so the model measures fit, and a manager can weigh it alongside quality,
+rest and the game situation.
 
 % =====================================================================================================
-\section{Data}
+\section{Data and Model}
 % =====================================================================================================
 
-MLB's Statcast tracks every pitch: speed, spin, movement, release point, location, how the batter responded and, for
-balls in play, how hard and at what angle the ball came off the bat. I downloaded 2019--2026 with
-\texttt{pybaseball}~\citep{pybaseball}, about 727,000 pitches and 183,000 PAs a season (Table~\ref{tab:data}). The model
-learns from 2021--2024; 2025 was used for design choices and 2026 to check the final version on a season it had not
-seen. 2019--2020 serve only as earlier history. Appendix~\ref{app:terms} defines every baseball term used here.
+\paragraph{Data} MLB's Statcast tracks every pitch: speed, spin, movement, release point, location, how the batter
+responded and, for balls in play, how hard and at what angle the ball came off the bat. I downloaded 2019--2026 with
+\texttt{pybaseball}~\citep{pybaseball}, about 727,000 pitches and 183,000 PAs a season. The model learns from
+2021--2024. I used 2025 for design choices and 2026 to check the final version on a season it had not seen, and
+2019--2020 serve only as earlier history. Every input uses only information from before the PA being predicted.
+Appendix~\ref{app:terms} defines the baseball terms used here.
 
-\begin{table}[H]
-\centering\small
-\caption{PAs after filtering, mean xwOBA and reliever outcomes per season. RA9 (runs allowed per nine innings)
-includes inherited runners, so it sits above official ERA.}
-\label{tab:data}
-\begin{tabular}{lrrrrrrl}
-\toprule
-Season & PAs & Relief share & xwOBA & Relief xwOBA & Relief K\% & Relief RA9 & Used for \\
-\midrule
-2021 & 176,855 & 43.5\% & .321 & .312 & 24.2\% & 5.22 & training \\
-2022 & 181,884 & 41.1\% & .312 & .304 & 24.2\% & 4.80 & training \\
-2023 & 184,158 & 41.9\% & .320 & .312 & 24.1\% & 5.10 & training \\
-2024 & 182,723 & 41.3\% & .316 & .310 & 23.9\% & 4.94 & training \\
-2025 & 183,092 & 41.5\% & .316 & .311 & 23.3\% & 4.99 & design choices \\
-2026 & 182,884 & 43.1\% & .314 & .309 & 23.1\% & 5.02 & final check \\
-\bottomrule
-\end{tabular}
-\end{table}
+\paragraph{What it predicts} The model predicts each PA's \emph{expected weighted on-base average}
+(xwOBA)~\citep{savant_xwoba}, the outcome's value toward scoring runs on the on-base percentage scale. A below-average
+hitter sits around .290, a typical one .325 and an elite one above .365 (10th, 50th and 90th percentiles, 2025 batters
+with more than 400 PAs). xwOBA credits each ball in play with what balls hit that hard and at that angle usually
+produce, so it settles down faster than batting average, but one PA is still noisy: 23\% score exactly 0, nearly all
+of them strikeouts.
 
-\paragraph{xwOBA} The model predicts each PA's \emph{expected weighted on-base average} (xwOBA)~\citep{savant_xwoba}:
-the outcome's value toward scoring runs, on the on-base percentage scale. A below-average hitter sits around .290, a
-typical one .325 and an elite one above .365 (10th, 50th and 90th percentiles, 2025 batters with more than 400 PAs). It
-credits each ball in play with what balls hit that hard and at that angle usually produce, so it settles down much
-faster than batting average. One PA is still noisy: 23\% score exactly 0 (nearly all strikeouts), and the spread from
-PA to PA exceeds the average itself.
+\paragraph{How it works} The model starts from the log5 estimate and learns only an \emph{adjustment} for this matchup:
+whether this hitter does better or worse than usual \emph{against this kind of pitcher}. The core is
+\emph{cross-attention}~\citep{vaswani2017}. For each of the reliever's last 512 pitches, the model searches the batter's
+last 1,500 pitches for the ones most similar in speed, spin, movement, release and location, and checks what he did
+with them (swing, miss, called strike or contact, and how good the contact was). Each pitch asks: \emph{``how has this
+batter done against pitches like me?''} When the batter's own history is short, pitches seen by the 25 hitters with the
+most similar swing-and-miss and contact profile fill in. The answers are averaged across the reliever's pitches, so his
+most-used pitches count most.
 
-\paragraph{What goes in} Each batter is described by every pitch he has seen and what he did with it; each reliever by
-every pitch he has thrown. Short histories are filled in with the records of the 25 hitters whose swing-and-miss and
-contact profile is most like his. The model only sees information from before the PA it predicts, while the game kept
-changing: sweepers rose from 2\% to 8\% of pitches, and the automated ball-strike system (ABS) called a lower zone in
-2026. Handedness, the one matchup factor everyone uses, is real and steady: batters lose 14--20 points of xwOBA against
-same-handed pitchers every season. A useful matchup model has to capture at least that much.
-
-% =====================================================================================================
-\section{How the Model Works}
-% =====================================================================================================
-
-\paragraph{Starting point} The model starts from the log5 estimate (what the batter's and pitcher's overall numbers
-alone suggest) and learns only an \emph{adjustment} for this matchup: whether this hitter does better or worse than usual
-\emph{against this kind of pitcher}.
-
-\paragraph{Each pitch asks a question} The core is \emph{cross-attention}~\citep{vaswani2017}. For each of the
-reliever's last 512 pitches, the model searches the batter's last 1,500 pitches for the ones most similar in speed,
-spin, movement, release and location, and checks what he did with them: swing, miss, called strike or contact, and how
-good the contact was. Each pitch asks: \emph{``how has this batter done against pitches like me?''} Pitches seen by the
-25 similar hitters are added, which helps most when the batter's own history is short. The answers are averaged across
-the reliever's pitches, so his most-used pitches count most, and combined with both players' handedness into the
-adjustment.
-
-\paragraph{The arsenal graph} A pitch plays off the pitches around it: an 85 mph changeup looks different after a 98 mph
-fastball than after a 92 mph one. So the model also builds a small network of each reliever's arsenal: one point per
-pitch type, linked to every other type by their differences in speed, spin and movement (Figure~\ref{fig:arsgraph}). A
-\emph{graph neural network} (GNN)~\citep{shi2021} passes information along those links, so each pitch type is described
-relative to the rest of the arsenal before it asks its question.
-
-\begin{figure}[htb]
-\centering\includegraphics[width=0.6\textwidth]{c01_arsenal_graphs.png}
-\caption{The two arsenals of Figure~\ref{fig:arsenal} as the arsenal graph sees them. Nodes are pitch types, sized by
-usage; edges show the gap in median speed and in movement (straight-line inches between median points; the model also
-uses spin and spin direction). Bazardo's sweeper is 12--13 mph slower than his fastballs and finishes 32--36 inches away
-from them, while Kinley's pitches sit much closer together.}
-\label{fig:arsgraph}
-\end{figure}
-
-\paragraph{Learning from every pitch} One PA tells the model little, so while training it also predicts what happens on
-every pitch of the PA (swing, whiff, contact, called strike and quality of contact), giving it several examples per PA
-instead of one (Figure~\ref{fig:arch}; settings in Appendix~\ref{app:model}).
+\paragraph{The arsenal graph} A pitch plays off the pitches around it: an 85 mph changeup looks different after a 98
+mph fastball than after a 92 mph one. So the model also builds a small network of each reliever's arsenal, with one
+point per pitch type linked to every other type by their differences in speed, spin and movement. A \emph{graph neural
+network} (GNN)~\citep{shi2021} passes information along those links, so each pitch type is described relative to the
+rest of the arsenal before it asks its question. Bazardo's sweeper, for example, is 12--13 mph slower than his fastballs
+and finishes 32--36 inches away from them, while Kinley's pitches sit much closer together. One PA tells the model
+little, so while training it also predicts what happens on every pitch of the PA, which gives it several examples per
+PA instead of one (Figure~\ref{fig:arch}).
 
 \begin{figure}[htb]
 \centering
@@ -217,9 +173,9 @@ added to the fixed log5 baseline.}
 \end{figure}
 
 \paragraph{From prediction to a ranking} A predicted xwOBA mixes how good the reliever is with how well he fits this
-batter. To isolate fit, his adjustment against a batter is compared with his average adjustment against 50 regular
+batter. To isolate fit, I compare his adjustment against a batter with his average adjustment against 50 regular
 hitters (the 25 right-handed and 25 left-handed batters with the most PAs the previous season). The result is the
-\emph{matchup score}: negative means this batter is a better matchup for him than usual, and the mixed-handed group
+\emph{matchup score}. Negative means this batter is a better matchup for him than usual, and the mixed-handed group
 keeps the platoon effect in the score. Ranking a bullpen by matchup score shows which of the available relievers fits
 these hitters best.
 
@@ -227,54 +183,13 @@ these hitters best.
 \section{Results}
 % =====================================================================================================
 
-\subsection{Predicting Plate Appearances}
-
-On 2026, a season the model never saw while being built, it predicted PAs better than every simpler approach
-(Table~\ref{tab:h1}). The gains look tiny because a single PA is so noisy that no model explains much of it, but all
-three intervals are above zero. The batter's pitch history beat the same model without it, and the model did about 45\%
-better than an earlier version that summarized each batter as a grid of rates by pitch type and location (a
-convolutional network, Appendix~\ref{app:cnn}).
-
-\begin{table}[H]
-\centering\small
-\caption{Reduction in prediction error (mean squared error, \%) on 2026 compared with simpler approaches, with 95\%
-intervals. \sig~interval excludes 0.}
-\label{tab:h1}
-\begin{tabular}{lc}
-\toprule
-Compared with & Error reduction (\%) \\
-\midrule
-log5 (overall numbers only) & 0.212\sig\ci{0.181}{0.244} \\
-Platoon splits (handedness only) & 0.738\sig\ci{0.641}{0.833} \\
-Same model without the batter's pitch history & 0.066\sig\ci{0.044}{0.087} \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-The predictions are also well calibrated (Figure~\ref{fig:calib}). They are right on average, and when the model
-says a matchup is better or worse than the players' overall numbers suggest, actual outcomes move the same way by about
-the predicted amount.
-
-\begin{figure}[htb]
-\centering
-\begin{subfigure}[t]{0.48\textwidth}\centering\includegraphics[height=4.1cm]{v04_calibration.png}
-\caption{Predicted vs.\ actual xwOBA by decile of prediction.}\label{fig:v04}\end{subfigure}\hfill
-\begin{subfigure}[t]{0.48\textwidth}\centering\includegraphics[height=4.1cm]{v05_correction_calib.png}
-\caption{Actual minus log5 vs.\ the model's adjustment, by decile.}\label{fig:v05}\end{subfigure}
-\caption{Calibration on 2025. PAs are sorted into ten groups, by predicted xwOBA (a) or by how far the model moved
-away from log5 (b), and each group's average prediction is plotted against its average outcome. Points on the diagonal
-mean the model is right on average.}
-\label{fig:calib}
-\end{figure}
-
 \subsection{Picking Relievers}
 
-The second test asks whether the rankings line up with how relievers actually pitched. For every relief appearance in 2025 and 2026, I
-took the relievers who had pitched for that team in the previous 14 days as the available bullpen, scored each against
-the batters the chosen reliever actually faced, and asked whether the manager's choice was in the model's \emph{better
-half} (the model ``agrees'') or worse half (it ``disagrees''). A stricter version compares the top quarter with the
-bottom quarter. Each reliever's results are measured against his own full-season numbers, so a good reliever gets no
-credit just for being good; he has to beat \emph{his} usual level.
+For every relief appearance in 2025 and 2026, I took the relievers who had pitched for that team in the previous 14 days
+as the available bullpen, scored each against the batters the chosen reliever actually faced, and checked whether the
+manager's choice was in the model's \emph{better half} (the model ``agrees'') or worse half (it ``disagrees''). A
+stricter version compares the top quarter with the bottom quarter. Each reliever's results are measured against his own
+full-season numbers, so a good reliever gets no credit just for being good; he has to beat \emph{his} usual level.
 
 \begin{table}[H]
 \centering\small
@@ -300,79 +215,66 @@ Attention only, quarter & 3.5\sig & 4.3 & 5.7\sig & 10.2\sig & 4.5\sig & 6.1\sig
 
 Relievers the model favored beat their own numbers by more than those it didn't, on every measure in both seasons
 (Table~\ref{tab:h2}). For a typical reliever (.311 xwOBA allowed, about 5.0 runs per nine), the quarter gap is roughly 14
-points of xwOBA and half a run to nearly a run per nine. The gap widens in the stricter quarter comparison, as it should
-if the ranking carries real information, and shrinks steadily from the model's first choice to its last
-(Figure~\ref{fig:gradient}). It comes from both sides: picks the model agreed with allowed fewer runs than both the
-league's average reliever and the reliever's own average, while picks it disagreed with were about average or slightly
-worse than his own norm.
+points of xwOBA and half a run to nearly a run per nine. The gap widens in the quarter comparison and shrinks steadily
+from the model's first choice to its last (Figure~\ref{fig:gradient}). Picks the model agreed with allowed fewer runs
+than both the league's average reliever and the reliever's own average, while picks it disagreed with were about
+average or slightly worse than his own norm.
 
 \begin{figure}[htb]
-\centering\includegraphics[width=0.7\textwidth]{fig07_gradient.png}
+\centering\includegraphics[width=0.62\textwidth]{fig07_gradient.png}
 \caption{Expected runs saved per 100 PAs relative to the reliever's own average, by where the manager's pick ranked in
-the model's ordering of the bullpen, adjusted for the game situation (95\% intervals). The higher the model ranked the
-pick, the better the reliever did compared with his usual self.}
+the model's ordering of the bullpen, adjusted for the game situation (95\% intervals).}
 \label{fig:gradient}
 \end{figure}
 
-\paragraph{Beyond handedness} Ranking by handedness points the same way, but it can only split a bullpen in two, so it
-scores about 4,000 appearances a season against about 14,500 for the model, with intervals two to three times wider.
-Within the same bullpen, the part of the model's score that has nothing to do with handedness still predicts results
-(Appendix~\ref{app:testing}), so the model finds matchup information beyond the platoon split.
+\paragraph{Beyond handedness} Ranking by handedness alone points the same way, but it can only split a bullpen in two,
+so it scores about 4,000 appearances a season against about 14,500 for the model, with intervals two to three times
+wider. Within the same bullpen, the part of the model's score that has nothing to do with handedness still predicts
+results (slope 1.58 in 2025 and 1.74 in 2026, both intervals above 0), so the model finds matchup information beyond
+the platoon split.
 
 \paragraph{Game situation} Maybe the model just favors relievers who come in at easy moments. Adjusting for inning,
 score margin, runners, outs, batter quality, rest, bullpen size, month and home/away barely changes the gap. Actual runs
 point the same way as expected runs (xRuns, which strip out where balls happen to land), just with wider intervals, so
 it is not lucky bounces. I expected a weaker effect from the 8th inning on, when teams use their best arms regardless of
-matchup, but there is no consistent difference: stronger before the 8th in 2025, after it in 2026
-(Table~\ref{tab:inning}).
-
-\begin{table}[H]
-\centering\small
-\caption{Agree minus disagree (half split) by when the reliever entered, \% of his own full-season numbers.
-\sig~95\% interval excludes 0.}
-\label{tab:inning}
-\begin{tabular}{llcccccc}
-\toprule
- & & \multicolumn{3}{c}{2025} & \multicolumn{3}{c}{2026} \\
-\cmidrule(lr){3-5}\cmidrule(lr){6-8}
-Model & Entered & xwOBA & K\% & RA9 & xwOBA & K\% & RA9 \\
-\midrule
-Model & before 8th & 5.4\sig & 5.2\sig & 13.6\sig & 2.6\sig & 4.4 & 8.7\sig \\
- & 8th or later & 3.1 & 5.8\sig & 13.6\sig & 3.4\sig & 4.3 & 4.3 \\
-Attention only & before 8th & 3.5\sig & 4.2\sig & 7.2 & 1.5 & 2.8 & 9.2\sig \\
- & 8th or later & 1.2 & 3.9 & 9.2 & 3.5\sig & 6.1\sig & 5.2 \\
-\bottomrule
-\end{tabular}
-\end{table}
+matchup, but there is no consistent difference. In xwOBA, the half-split gap was 5.4\% before the 8th and 3.1\% after
+it in 2025, and 2.6\% and 3.4\% in 2026.
 
 \paragraph{Managers} Managers agreed with the model more often than not: 58--59\% of their picks were in its better
-half. When they disagreed, they leaned toward their best relievers overall: 45--46\% of those picks were one of the
+half. When they disagreed, they leaned toward their best relievers overall, and 45--46\% of those picks were one of the
 bullpen's three best by season-long xwOBA allowed and FIP. Managers seem to pick mostly on overall quality, and the
 model adds information about fit.
 
-\subsection{Relievers Who Switched Teams}
+\paragraph{Relievers who switched teams} If following the model helps, relievers who join teams whose choices match it
+more often should improve more. I followed the 161 relievers who pitched for a different MLB team the season before (at
+least 30 PAs in each) and compared each with his own previous season. All nine estimates (xwOBA, FIP and strikeout
+rate, against how often the new team's picks fell in the model's top 10\%, 25\% or 50\%) point the same way. The
+strongest is strikeout rate against top-10\% agreement: each extra 10 points of agreement went with an extra
+improvement of 29\% of the previous season's level (95\% interval 4.2 to 60.0). It is the only estimate clearly above
+zero, so this is a consistent hint rather than proof, and it cannot separate the model from the team, since clubs whose
+choices match the model may also coach or deploy new relievers better.
 
-If following the model helps, relievers who join teams whose choices match it more often should improve more. I
-followed the 161 relievers who pitched for a different MLB team the season before (at least 30 PAs in each, across 60
-team-seasons) and compared each with his own previous season. All nine estimates point the same way: relievers who
-joined teams that agreed with the model more often improved more (Table~\ref{tab:switchers}). The signal is strongest for
-how often the new team used the model's very first choice (its top 10\%). The intervals are wide and only one estimate
-is clearly above zero, so this is a consistent hint rather than proof, and it cannot separate the model from the team:
-clubs whose choices match the model may also coach or deploy new relievers better.
+\subsection{Predicting Plate Appearances}
+
+On 2026, the model predicted PAs better than every simpler approach (Table~\ref{tab:h1}). The gains look tiny because a
+single PA is so noisy that no model explains much of it, but all three intervals are above zero. The batter's pitch
+history beat the same model without it, and the model did about 45\% better than an earlier version that summarized
+each batter as a grid of rates by pitch type and location (Appendix~\ref{app:earlier}). On 2025 the predictions were also
+right on average, and when the model said a matchup was better or worse than the players' overall numbers suggest,
+actual outcomes moved the same way by about the predicted amount.
 
 \begin{table}[H]
 \centering\small
-\caption{Relievers who switched teams: extra improvement vs their own previous season (\% of last season's level,
-positive = better: xwOBA and FIP fell, K\% rose) for each additional 10 points of their new team's agreement with the
-model (how often its pick was in the model's top 10\%, 25\% or 50\%); 95\% interval. \sig~interval excludes 0.}
-\label{tab:switchers}
-\begin{tabular}{lccc}
+\caption{Reduction in prediction error (mean squared error, \%) on 2026 compared with simpler approaches, with 95\%
+intervals. \sig~interval excludes 0.}
+\label{tab:h1}
+\begin{tabular}{lc}
 \toprule
-New team's agreement & xwOBA (drop) & FIP (drop) & K\% (rise) \\
+Compared with & Error reduction (\%) \\
 \midrule
-Top 10\% & $+$10.8 [$-$0.3, $+$23.5] & $+$22.6 [$-$2.7, $+$52.4] & $+$29.0\sig [$+$4.2, $+$60.0] \\
-Top 25\% & $+$0.7 [$-$7.6, $+$8.5] & $+$10.4 [$-$9.8, $+$28.8] & $+$17.8 [$-$3.4, $+$39.4] \\
-Top 50\% & $+$1.3 [$-$6.7, $+$8.4] & $+$15.2 [$-$5.6, $+$32.4] & $+$16.4 [$-$1.1, $+$35.6] \\
+log5 (overall numbers only) & 0.212\sig\ci{0.181}{0.244} \\
+Platoon splits (handedness only) & 0.738\sig\ci{0.641}{0.833} \\
+Same model without the batter's pitch history & 0.066\sig\ci{0.044}{0.087} \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -381,41 +283,34 @@ Top 50\% & $+$1.3 [$-$6.7, $+$8.4] & $+$15.2 [$-$5.6, $+$32.4] & $+$16.4 [$-$1.1
 With the arsenal graph switched off, the model judges each pitch on its own. The two versions predict PAs about equally
 well, but the graph version ranked relievers better in 2025: its agree-minus-disagree xwOBA gap was larger by .0059
 (95\% interval [.0019, .0097]). In 2026 it was ahead by .0018, within noise ([$-$.0018, .0058]). The graph version is
-also more stable across random starting points (Appendix~\ref{app:model}) and predicts individual pitches better
-throughout training. Describing pitches relative to the arsenal is at least as good as judging them one at a time, but
-its edge in picking relievers is not yet clear.
+also more stable across random starting points and predicts individual pitches better throughout training, so it is at
+least as good as judging pitches one at a time, but its edge in picking relievers is not yet clear.
 
 % =====================================================================================================
-\section{Discussion}
+\section{Where It Falls Short}
 % =====================================================================================================
-
-\paragraph{Prediction error and decisions} The versions with and without the arsenal graph have nearly the
-same prediction error, yet rank relievers differently enough to change the decision results. On an outcome this noisy,
-overall error mostly measures how well a model predicts the average PA, while the ranking depends on the much smaller
-matchup piece. A matchup model should be judged on the decisions it supports.
-
-\paragraph{Limitations} Managers know things the model cannot see: who is hurt, tired or already warming up. The model
-learned which matchups favor a reliever, not which reliever will pitch best in a given spot. The available bullpen is
-approximated by who pitched in the last 14 days. 2026 was first used to test the earlier convolutional model, and the
-matchup score and arsenal graph came afterwards, so it is not a fully untouched test for them. The model trained for
-only six passes over the data and was still improving.
+Managers know things the model cannot see: who is hurt, tired or already warming up. The model learned which matchups
+favor a reliever, not which reliever will pitch best in a given spot. The available bullpen is approximated by who
+pitched in the last 14 days, and relievers in the same pool may face different numbers of batters. 2026 was first used
+to test the earlier grid-based model, and the matchup score and arsenal graph came afterwards, so it is not a fully
+untouched test for them. The model also trained for only six passes over the data and was still improving. Finally, the
+versions with and without the arsenal graph have nearly the same prediction error but rank relievers differently enough
+to change the decision results, so I judged the models on the decisions they support rather than on prediction error
+alone.
 
 % =====================================================================================================
-\section{How It Can Be Improved}
+\section{Next Steps}
 % =====================================================================================================
-Reading a batter's raw pitch history predicts PAs better than overall numbers or handedness, and ranking a bullpen by
-matchup fit lines up with how relievers actually performed in two seasons, beyond handedness and after accounting for
-the game situation. Next steps:
 \begin{itemize}
   \item \textbf{A clean test on 2027.} Score the model trained through 2026 on 2027 games as they are played.
   \item \textbf{Train longer.} Both versions were still improving after six passes over the data.
-  \item \textbf{Richer arsenal graph.} Add the batter to the graph, and feed sequencing (pitch-to-pitch movement
-    differences) directly into the attention step.
-  \item \textbf{Predict each outcome separately.} Apply log5 to strikeouts, walks and contact
-    separately~\citep{haechrel2014} instead of one combined number.
+  \item \textbf{Richer arsenal graph.} Add the batter to the graph, and feed pitch-to-pitch sequencing into the
+    attention step.
   \item \textbf{From fit to a full recommendation.} Combine matchup fit with quality, rest and game state to predict
-    which reliever will be most effective in a given spot, planning over the full week of games.
+    which reliever will be most effective in a given spot.
 \end{itemize}
+I would welcome feedback on the bullpen test, especially on better ways to tell which relievers were really available.
+Thanks to Professor Jonathan Colen and the DATA 442 course at William \& Mary, whose class notebooks the code builds on.
 
 % =====================================================================================================
 \appendix
@@ -423,125 +318,54 @@ the game situation. Next steps:
 \begin{itemize}
   \item \textbf{Plate appearance (PA)} One batter against one pitcher, from the first pitch until the batter is out or
     reaches base.
-  \item \textbf{Ball and strike} A strike is a pitch the batter swings at and misses, fouls off (until two strikes), or
-    takes inside the strike zone (over the plate, roughly knees to mid-torso); a ball is a pitch outside the zone he
-    doesn't swing at. Four balls is a walk, three strikes a strikeout.
-  \item \textbf{Swing, whiff, and chase} A whiff is a swing that misses; a chase is a swing at a pitch outside the zone.
-  \item \textbf{Pitch type and arm angle} Statcast labels each pitch (four-seam fastball, sinker, cutter, slider,
-    sweeper, curveball, changeup, splitter) from its speed, spin and movement. Lower \emph{arm angles} (the throwing
-    arm's angle at release) give more horizontal and less vertical movement, so one label can describe physically
-    different pitches, and some types (slider vs sweeper) overlap heavily.
-  \item \textbf{Platoon effect and switch hitters} Batters do worse against same-handed pitchers; \emph{platoon splits}
-    are results split by the opponent's hand. A \emph{switch hitter} bats from either side, almost always opposite the
-    pitcher's throwing hand.
+  \item \textbf{Swing, whiff and chase} A whiff is a swing that misses; a chase is a swing at a pitch outside the
+    strike zone.
+  \item \textbf{Pitch type} Statcast labels each pitch (four-seam fastball, sinker, cutter, slider, sweeper, curveball,
+    changeup, splitter) from its speed, spin and movement. A pitcher's arm angle changes how a pitch moves, so one label
+    can describe physically different pitches, and some types (slider vs sweeper) overlap heavily.
+  \item \textbf{Platoon effect} Batters do worse against same-handed pitchers; \emph{platoon splits} are results split
+    by the opponent's hand. Batters lose 14--20 points of xwOBA against same-handed pitchers every season.
   \item \textbf{xwOBA} Expected weighted on-base average: a PA's run value on the on-base percentage scale, estimated
-    from exit velocity and launch angle for batted balls and fixed values for walks and strikeouts. \textbf{xwOBA on
-    contact} counts only batted balls.
-  \item \textbf{K\%} Strikeouts per PA; strikeouts don't depend on fielders.
-  \item \textbf{FIP} Fielding independent pitching~\citep{fangraphs_fip}: runs per nine innings estimated only from
-    home runs, walks, hit batters and strikeouts, $(13\,\text{HR} + 3(\text{BB}+\text{HBP}) - 2\,\text{K})/\text{IP}$
-    plus a constant. Statcast lacks earned runs, so the constant makes league relief FIP equal league relief RA9.
-  \item \textbf{RA9} Runs allowed per nine innings, counting every run scored while the reliever pitched (including
-    inherited runners), so it sits above official ERA.
-  \item \textbf{log5} Combines two averages into a head-to-head estimate (Appendix~\ref{app:formulas}).
+    from exit velocity and launch angle for batted balls and fixed values for walks and strikeouts.
+  \item \textbf{K\%} Strikeouts per PA. \textbf{FIP} Fielding independent pitching~\citep{fangraphs_fip}, runs per nine
+    innings estimated only from home runs, walks, hit batters and strikeouts. \textbf{RA9} Runs allowed per nine
+    innings, counting inherited runners, so it sits above official ERA.
+  \item \textbf{log5} Combines the batter's and pitcher's averages relative to the league into a head-to-head estimate
+    (Appendix~\ref{app:model}).
 \end{itemize}
 
 \section{Technical Details}\label{app:model}
 
-\subsection{Formulas}\label{app:formulas}
-The model predicts each PA's xwOBA as a learned correction to log5,
-$\hat{y}_{bp} = \text{log5}(b,p) + f_\theta(b,p)$, where $f_\theta$ reads the batter's history and the pitcher's
-arsenal and
+\paragraph{Formulas} The model predicts each PA's xwOBA as a learned correction to log5,
+$\hat{y}_{bp} = \text{log5}(b,p) + f_\theta(b,p)$, with
 $\text{odds}(b,p) = \text{odds}(b)\,\text{odds}(p)/\text{odds}(\text{league})$, $\text{odds}(x)=x/(1-x)$, applied to
-shrunk season-to-date xwOBA. Training minimizes mean squared error (MSE). log5 was built for probabilities and xwOBA is a
-run value, but additive (batter + pitcher $-$ league) or ratio (batter $\times$ pitcher $/$ league) versions changed MSE
-by at most 0.003\% in 2025 and 2026, since shrunk averages sit near the league average where all three agree. The
-\emph{matchup score} subtracts the reliever's mean correction against the 50-batter panel,
-$s(b,p) = f_\theta(b,p) - \tfrac{1}{50}\sum_{b'\in\text{panel}} f_\theta(b',p)$; lower favors the pitcher.
+shrunk season-to-date xwOBA. Additive or ratio versions of log5 changed MSE by at most 0.003\%. The \emph{matchup score}
+is $s(b,p) = f_\theta(b,p) - \tfrac{1}{50}\sum_{b'\in\text{panel}} f_\theta(b',p)$; lower favors the pitcher.
 
-\subsection{Model Settings}
-\begin{itemize}
-  \item \textbf{Similar batters} 72 numbers per batter (swing rate, whiff rate and xwOBA on contact for 8 pitch types
-    in 3 areas: zone, chase ring, far outside), shrunk toward league average and standardized. His 25 nearest batters
-    (Euclidean, recomputed daily from earlier data only) are his similar batters; his record is shrunk toward their
-    pooled counts (empirical Bayes). Batter maps: 8 types $\times$ 29 zones $\times$ 3 rates, summarized into the history.
-  \item \textbf{Cross-attention} Queries are the reliever's pitches; keys and values the batter's past pitches with
-    outcomes (swing, whiff, contact, called strike, xwOBA on contact). Outputs are averaged over the reliever's pitches;
-    a small multilayer perceptron adds handedness and recent workload. 2 layers, 4 heads, width 64; up to 512 reliever,
-    1,500 batter and 512 similar-batter pitches.
-  \item \textbf{Arsenal graph} Nodes: mean of 12 shape and location values, spread of speed and movement, usage share,
-    type. Edges: differences in mean speed, spin, spin axis and movement. 2 graph transformer layers~\citep{shi2021}, zero-
-    initialized output, added to every pitch of that type before attention; switched off, the model is attention alone.
-  \item \textbf{Training} Auxiliary per-pitch loss (binary cross-entropy for swing, whiff, contact, called strike;
-    squared error for xwOBA on contact), weight 1.0. AdamW~\citep{loshchilov2019}, learning rate $3\times10^{-4}$, weight
-    decay $10^{-3}$, dropout 0.5, batch 256, 6 epochs, mixed precision on one 8 GB laptop GPU
-    (PyTorch~\citep{paszke2019}); code follows the class notebooks~\citep{course_notebooks}. Both versions' losses were
-    still falling at epoch 6, and the graph version's per-pitch loss was lower throughout.
-  \item \textbf{Tuning} One setting at a time on 2025 (1 or 2 layers; auxiliary weight 0.3, 1 or 3; learning rate
-    $10^{-4}$ or $3\times10^{-4}$; 2 seeds each): 2 layers was best, all within seed noise. Graph: 1 or 3 layers, no edge
-    features, 3$\times$ graph learning rate; none beat the original, and removing edge features barely mattered.
-  \item \textbf{Seeds} Across 5 seeds, the graph left the average 2025 gain over log5 unchanged but narrowed the spread
-    (0.107--0.148\% vs 0.091--0.151\%). Single seeds overlap, so every comparison uses the 5-seed mean.
-\end{itemize}
+\paragraph{Model} Similar batters: the 25 nearest by 72 shrunk, standardized rates (swing, whiff and xwOBA on contact
+for 8 pitch types in 3 areas), recomputed daily from earlier data only. Cross-attention: queries are the reliever's
+pitches, keys and values the batter's past pitches with outcomes; 2 layers, 4 heads, width 64. Arsenal graph: 2 graph
+transformer layers~\citep{shi2021} over pitch-type nodes (mean shape and location, spread, usage) with edges for
+differences in speed, spin, spin axis and movement, added to every pitch of that type before attention. Training:
+auxiliary per-pitch loss (weight 1.0), AdamW~\citep{loshchilov2019}, learning rate $3\times10^{-4}$, weight decay
+$10^{-3}$, dropout 0.5, batch 256, 6 epochs on one 8 GB laptop GPU (PyTorch~\citep{paszke2019}); code follows the class
+notebooks~\citep{course_notebooks}. Tuning changed one setting at a time on 2025 with 2 seeds each, and every
+comparison uses the mean of 5 seeds.
 
-\subsection{Convolutional Baseline}\label{app:cnn}
-An earlier version read \emph{batter maps}: swing rate, whiff rate and xwOBA on contact for 8 pitch types on a $5\times5$
-location grid, shrunk toward similar batters, with the pitcher's locations by type on the same grid. A convolutional
-network (CNN) suits this layout (a filter can learn ``chases low and away''), but averaging into cells discards the
-individual pitches: every slider shares one label. Settings: dropout 0.5, input noise 0.3, weight decay $10^{-3}$,
-learning rate $10^{-4}$, 6 epochs, 5 seeds. It did no better than the same network without batter maps, so its gain over
-log5 came from the pitcher side alone (Table~\ref{tab:h1ci}).
+\paragraph{Testing} Trained on 2021--2024 and validated on 2025, then retrained on 2021--2025 and tested on 2026. Every
+interval is a 95\% game-cluster bootstrap (1,000 simulated seasons drawn game by game), and model comparisons are paired
+on the same simulated seasons. The bullpen test scores switch hitters from the side they would bat and adjusts for game
+situation by regression. For relievers who switched teams, improvement is regressed on the new team's agreement (per
+10 points) with a season control, and intervals come from resampling whole team-seasons (2,000 draws); for top-10\%
+agreement, $p = 0.03$ for K\%, 0.06 for xwOBA and 0.08 for FIP.
 
-\begin{table}[H]
-\centering\small
-\caption{MSE gain (\%) of each model over each baseline on 2026 (5-seed means), with 95\% game-cluster intervals.}
-\label{tab:h1ci}
-\resizebox{\textwidth}{!}{%
-\begin{tabular}{lcccc}
-\toprule
-Model & log5 & platoon splits & no batter info & CNN baseline \\
-\midrule
-CNN baseline & 0.147\ci{0.110}{0.181} & 0.673\ci{0.583}{0.762} & 0.000\ci{-0.010}{0.010} & -- \\
-Attention only & 0.205\ci{0.172}{0.236} & 0.731\ci{0.634}{0.826} & 0.059\ci{0.035}{0.081} & 0.059\ci{0.036}{0.081} \\
-Attention + arsenal graph & 0.212\ci{0.181}{0.244} & 0.738\ci{0.641}{0.833} & 0.066\ci{0.044}{0.087} & 0.066\ci{0.044}{0.086} \\
-\bottomrule
-\end{tabular}}
-\end{table}
-
-\subsection{Testing}\label{app:testing}
-\paragraph{Splits and intervals} Trained on 2021--2024 and validated on 2025, then retrained on 2021--2025 and tested on
-2026, averaging 5 seeds. Every interval is a 95\% game-cluster bootstrap (1,000 simulated seasons drawn game by game with
-replacement); model comparisons are paired on the same simulated seasons.
-
-\paragraph{Bullpen test} Pool: relievers who pitched for the team in the previous 14 days, each scored against the
-batters the chosen reliever faced (switch hitters from the side they would bat). Pitchers may face different numbers of
-batters, a known limitation. Outcome: the reliever's result minus his full-season result (xwOBA, K\%, FIP, RA9). Runs
-are actual runs while he pitched; xRuns convert each PA's xwOBA to runs (about 0.46 per unit per PA, from the previous
-season). The situation adjustment regresses on inning, margin, runners, outs, batter quality, rest, pool size, month and
-home/away. The platoon baseline scores relievers by historical same- vs opposite-hand effect. Within a bullpen, the
-model's score beyond handedness predicts results with slope 1.58 in 2025 and 1.74 in 2026 (both intervals above 0).
-
-\paragraph{Relievers who switched teams} Improvement is relief xwOBA, FIP and K\% versus his own previous MLB season,
-as \% of last season's level, signed so positive is better; agreement is how often his new team's picks fell in the
-model's top 10\%, 25\% or 50\%. Improvement is regressed on agreement (per 10 points) with a season control, each
-pitcher weighted equally; intervals and $p$-values come from resampling whole team-seasons (2,000 draws). Top 10\%:
-K\% $p = 0.03$, xwOBA $p = 0.06$, FIP $p = 0.08$. Other team-level checks (all relievers; improvement scaled to roster
-turnover) pointed the same way but weren't significant.
-
-\subsection{Ideas That Didn't Help}\label{app:failed}
-\paragraph{Recent workload} Adding pitches thrown in the preceding days didn't change error on 2026 relief PAs
-(0.000\%\ci{-0.016}{0.015}).
-
-\paragraph{Learned pitch groups (VAE)} Groups learned without labels from a variational autoencoder's latent
-space~\citep{kingma2014} plus clustering didn't recover the standard pitch families: adjusted mutual information with
-Statcast type $\times$ hand was at most 0.45, versus 0.56 for clustering the raw inputs ($\beta \in \{1, 0.1, 0.01\}$,
-latent sizes 4--8, 4--24 clusters). The VAE kept the information (nearest-neighbor type accuracy 0.80--0.86), but its
-smooth latent space has no separated clusters, so the models use the 8 Statcast families.
-
-\section{AI Use}
-I used an AI coding assistant (Claude) throughout this project. All ideas and brainstorming were my own; however,
-Claude wrote most of the code in order to achieve the level of complexity I desired for this project in the given
-timeline.
+\paragraph{Earlier versions and ideas that didn't help}\label{app:earlier} An earlier convolutional network (CNN) read
+\emph{batter maps} (swing, whiff and xwOBA on contact by pitch type on a $5\times5$ location grid). It beat log5 by
+0.147\% but did no better than the same network without batter maps (0.000\%\ci{-0.010}{0.010}), because averaging into
+cells throws away the individual pitches. Adding pitches thrown in the preceding days changed error by
+0.000\%\ci{-0.016}{0.015}. Pitch groups learned without labels from a variational autoencoder~\citep{kingma2014} matched
+Statcast types worse than clustering the raw inputs (adjusted mutual information at most 0.45 vs 0.56), so the models
+use the 8 Statcast families.
 
 % =====================================================================================================
 \bibliographystyle{plainnat}
