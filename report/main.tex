@@ -150,8 +150,8 @@ same-handed pitchers every season. A useful matchup model has to capture at leas
 % =====================================================================================================
 
 \paragraph{Starting point} The model starts from the log5 estimate (what the batter's and pitcher's overall numbers
-alone suggest) and learns only an \emph{adjustment} for this matchup. The question is not ``is this a good hitter?'' but
-``is this a good hitter \emph{against this kind of pitcher}?''
+alone suggest) and learns only an \emph{adjustment} for this matchup: whether this hitter does better or worse than usual
+\emph{against this kind of pitcher}.
 
 \paragraph{Each pitch asks a question} The core is \emph{cross-attention}~\citep{vaswani2017}. For each of the
 reliever's last 512 pitches, the model searches the batter's last 1,500 pitches for the ones most similar in speed,
@@ -220,8 +220,8 @@ added to the fixed log5 baseline.}
 batter. To isolate fit, his adjustment against a batter is compared with his average adjustment against 50 regular
 hitters (the 25 right-handed and 25 left-handed batters with the most PAs the previous season). The result is the
 \emph{matchup score}: negative means this batter is a better matchup for him than usual, and the mixed-handed group
-keeps the platoon effect in the score. Ranking a bullpen by matchup score answers the manager's question: \emph{which
-of my available arms fits these hitters best?}
+keeps the platoon effect in the score. Ranking a bullpen by matchup score shows which of the available relievers fits
+these hitters best.
 
 % =====================================================================================================
 \section{Results}
@@ -230,8 +230,8 @@ of my available arms fits these hitters best?}
 \subsection{Predicting Plate Appearances}
 
 On 2026, a season the model never saw while being built, it predicted PAs better than every simpler approach
-(Table~\ref{tab:h1}). The gains look tiny because a single PA is so noisy that no model explains much of it; what matters
-is that they are consistent. The batter's pitch history beat the same model without it, and the model did about 45\%
+(Table~\ref{tab:h1}). The gains look tiny because a single PA is so noisy that no model explains much of it, but all
+three intervals are above zero. The batter's pitch history beat the same model without it, and the model did about 45\%
 better than an earlier version that summarized each batter as a grid of rates by pitch type and location (a
 convolutional network, Appendix~\ref{app:cnn}).
 
@@ -251,7 +251,7 @@ Same model without the batter's pitch history & 0.066\sig\ci{0.044}{0.087} \\
 \end{tabular}
 \end{table}
 
-The matchup calls are also believable (Figure~\ref{fig:calib}): predictions are right on average, and when the model
+The predictions are also well calibrated (Figure~\ref{fig:calib}). They are right on average, and when the model
 says a matchup is better or worse than the players' overall numbers suggest, actual outcomes move the same way by about
 the predicted amount.
 
@@ -269,12 +269,12 @@ mean the model is right on average.}
 
 \subsection{Picking Relievers}
 
-The real test is whether the rankings match how relievers performed. For every relief appearance in 2025 and 2026, I
+The second test asks whether the rankings line up with how relievers actually pitched. For every relief appearance in 2025 and 2026, I
 took the relievers who had pitched for that team in the previous 14 days as the available bullpen, scored each against
 the batters the chosen reliever actually faced, and asked whether the manager's choice was in the model's \emph{better
 half} (the model ``agrees'') or worse half (it ``disagrees''). A stricter version compares the top quarter with the
-bottom quarter. Each reliever's results are measured against his own full-season numbers, so a good reliever is not
-rewarded just for being good: the question is whether he beat \emph{his} usual level.
+bottom quarter. Each reliever's results are measured against his own full-season numbers, so a good reliever gets no
+credit just for being good; he has to beat \emph{his} usual level.
 
 \begin{table}[H]
 \centering\small
@@ -317,7 +317,7 @@ pick, the better the reliever did compared with his usual self.}
 \paragraph{Beyond handedness} Ranking by handedness points the same way, but it can only split a bullpen in two, so it
 scores about 4,000 appearances a season against about 14,500 for the model, with intervals two to three times wider.
 Within the same bullpen, the part of the model's score that has nothing to do with handedness still predicts results
-(Appendix~\ref{app:testing}): the model finds matchup information beyond the platoon split.
+(Appendix~\ref{app:testing}), so the model finds matchup information beyond the platoon split.
 
 \paragraph{Game situation} Maybe the model just favors relievers who come in at easy moments. Adjusting for inning,
 score margin, runners, outs, batter quality, rest, bullpen size, month and home/away barely changes the gap. Actual runs
@@ -347,7 +347,8 @@ Attention only & before 8th & 3.5\sig & 4.2\sig & 7.2 & 1.5 & 2.8 & 9.2\sig \\
 
 \paragraph{Managers} Managers agreed with the model more often than not: 58--59\% of their picks were in its better
 half. When they disagreed, they leaned toward their best relievers overall: 45--46\% of those picks were one of the
-bullpen's three best by season-long xwOBA allowed and FIP. Managers choose on quality; the model adds a read on fit.
+bullpen's three best by season-long xwOBA allowed and FIP. Managers seem to pick mostly on overall quality, and the
+model adds information about fit.
 
 \subsection{Relievers Who Switched Teams}
 
@@ -388,7 +389,7 @@ its edge in picking relievers is not yet clear.
 \section{Discussion}
 % =====================================================================================================
 
-\paragraph{Prediction error is not the whole story} The versions with and without the arsenal graph have nearly the
+\paragraph{Prediction error and decisions} The versions with and without the arsenal graph have nearly the
 same prediction error, yet rank relievers differently enough to change the decision results. On an outcome this noisy,
 overall error mostly measures how well a model predicts the average PA, while the ranking depends on the much smaller
 matchup piece. A matchup model should be judged on the decisions it supports.
